@@ -1,0 +1,6 @@
+{
+  "name": "NDS CFTV Digital — Gerador de Relatórios Técnicos A4",
+  "description": "Aplicativo corporativo para geração de Relatórios Técnicos e Laudos de CFTV IP e Redes Estruturadas em Papel Timbrado A4 pronto para impressão e PDF.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
