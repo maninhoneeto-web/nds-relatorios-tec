@@ -26,6 +26,8 @@ import {
   ChecklistStatus,
   EquipmentCatalogPreset,
   EquipmentItem,
+  EquipmentPhoto,
+  EquipmentPhotoTag,
   EvidencePhoto,
   ReportData,
   ReportSection,
@@ -259,6 +261,189 @@ export function ReportTab({
 
   const moveEquipmentRow = (index: number, direction: -1 | 1) => {
     onChange({ ...report, equipment: moveItem(report.equipment, index, direction) });
+  };
+
+  const EQUIPMENT_PHOTO_TAGS: {
+    value: EquipmentPhotoTag;
+    label: string;
+    activeClass: string;
+  }[] = [
+    {
+      value: 'antes',
+      label: 'Antes',
+      activeClass: 'border-amber-600 bg-amber-50 text-amber-800 font-semibold',
+    },
+    {
+      value: 'depois',
+      label: 'Depois',
+      activeClass: 'border-emerald-600 bg-emerald-50 text-emerald-800 font-semibold',
+    },
+    {
+      value: 'registro',
+      label: 'Registro',
+      activeClass: 'border-slate-500 bg-slate-100 text-slate-800 font-semibold',
+    },
+  ];
+
+  const handleEquipmentPhotoUpload = async (
+    itemId: string,
+    e: React.ChangeEvent<HTMLInputElement>
+  ) => {
+    const files = Array.from(e.target.files ?? []);
+    if (files.length === 0) return;
+
+    const currentItem = report.equipment.find((row) => row.id === itemId);
+    const existingPhotos = currentItem?.photos ?? [];
+
+    try {
+      const added: EquipmentPhoto[] = [];
+      for (let i = 0; i < files.length; i += 1) {
+        const file = files[i];
+        if (!file.type.startsWith('image/')) continue;
+        const optimized = await optimizeImageForStorage(file, {
+          maxWidth: 800,
+          quality: 0.76,
+        });
+        const totalSoFar = existingPhotos.length + added.length;
+        const autoTag: EquipmentPhotoTag =
+          totalSoFar === 0 ? 'antes' : totalSoFar === 1 ? 'depois' : 'registro';
+        added.push({
+          id: createId('eqp'),
+          dataUrl: optimized,
+          tag: autoTag,
+          caption: '',
+          fileName: file.name,
+        });
+      }
+
+      if (added.length > 0) {
+        updateEquipmentRow(itemId, { photos: [...existingPhotos, ...added] });
+      }
+    } finally {
+      e.target.value = '';
+    }
+  };
+
+  const updateEquipmentPhoto = (
+    itemId: string,
+    photoId: string,
+    patch: Partial<EquipmentPhoto>
+  ) => {
+    const target = report.equipment.find((row) => row.id === itemId);
+    if (!target) return;
+    const nextPhotos = (target.photos ?? []).map((p) =>
+      p.id === photoId ? { ...p, ...patch } : p
+    );
+    updateEquipmentRow(itemId, { photos: nextPhotos });
+  };
+
+  const removeEquipmentPhoto = (itemId: string, photoId: string) => {
+    const target = report.equipment.find((row) => row.id === itemId);
+    if (!target) return;
+    const nextPhotos = (target.photos ?? []).filter((p) => p.id !== photoId);
+    updateEquipmentRow(itemId, { photos: nextPhotos });
+  };
+
+  const renderEquipmentPhotosStrip = (item: EquipmentItem) => {
+    const itemPhotos = item.photos ?? [];
+    const inputId = `eq-photo-input-${item.id}`;
+    return (
+      <div className="mt-2.5 border-t border-slate-200/80 pt-2.5">
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <span className="inline-flex items-center gap-1.5 text-[11px] font-semibold text-slate-600">
+            <Camera className="h-3.5 w-3.5 text-slate-500" />
+            Fotos deste item (Antes / Depois)
+            {itemPhotos.length > 0 && (
+              <span className="font-mono text-slate-500 tabular-nums">
+                · {itemPhotos.length}
+              </span>
+            )}
+          </span>
+          <label
+            htmlFor={inputId}
+            className="inline-flex cursor-pointer items-center gap-1 rounded-md border border-slate-200 bg-white px-2.5 py-1 text-[11px] font-semibold text-slate-700 transition-colors hover:border-slate-400 hover:bg-slate-50 whitespace-nowrap"
+          >
+            <ImagePlus className="h-3 w-3" />
+            {itemPhotos.length === 0 ? 'Anexar Foto(s)' : 'Adicionar Foto'}
+          </label>
+          <input
+            id={inputId}
+            type="file"
+            multiple
+            accept="image/*"
+            onChange={(e) => handleEquipmentPhotoUpload(item.id, e)}
+            className="hidden"
+          />
+        </div>
+
+        {itemPhotos.length > 0 && (
+          <div
+            className={`mt-2.5 grid grid-cols-1 gap-2.5 ${
+              compact ? 'sm:grid-cols-2' : 'sm:grid-cols-2 lg:grid-cols-3'
+            }`}
+          >
+            {itemPhotos.map((photo) => (
+              <div
+                key={photo.id}
+                className="flex flex-col overflow-hidden rounded-md border border-slate-200 bg-white"
+              >
+                <div className="aspect-[4/3] w-full bg-slate-100">
+                  <img
+                    src={photo.dataUrl}
+                    alt={photo.caption || `Foto ${photo.tag} do equipamento ${item.name}`}
+                    referrerPolicy="no-referrer"
+                    className="h-full w-full object-cover"
+                  />
+                </div>
+                <div className="space-y-2 p-2">
+                  <div className="flex flex-wrap items-center justify-between gap-1">
+                    <div className="flex flex-wrap items-center gap-1">
+                      {EQUIPMENT_PHOTO_TAGS.map((tagOpt) => (
+                        <button
+                          key={tagOpt.value}
+                          type="button"
+                          onClick={() =>
+                            updateEquipmentPhoto(item.id, photo.id, {
+                              tag: tagOpt.value,
+                            })
+                          }
+                          className={`rounded border px-1.5 py-0.5 text-[10px] transition-colors cursor-pointer ${
+                            photo.tag === tagOpt.value
+                              ? tagOpt.activeClass
+                              : 'border-slate-200 bg-white text-slate-600 hover:bg-slate-50'
+                          }`}
+                        >
+                          {tagOpt.label}
+                        </button>
+                      ))}
+                    </div>
+                    <button
+                      type="button"
+                      onClick={() => removeEquipmentPhoto(item.id, photo.id)}
+                      title="Remover foto"
+                      className="rounded border border-slate-200 bg-white p-1 text-slate-400 hover:border-red-200 hover:bg-red-50 hover:text-red-700 cursor-pointer"
+                    >
+                      <Trash2 className="h-3 w-3" />
+                    </button>
+                  </div>
+                  <input
+                    type="text"
+                    value={photo.caption}
+                    onChange={(e) =>
+                      updateEquipmentPhoto(item.id, photo.id, {
+                        caption: e.target.value,
+                      })
+                    }
+                    placeholder="O que foi encontrado ou feito..."
+                    className="w-full rounded border border-slate-200 bg-slate-50/60 px-2 py-1 text-[11px] text-slate-800 placeholder:text-slate-400 focus:border-slate-500 focus:bg-white focus:outline-none"
+                  />
+                </div>
+              </div>
+            ))}
+          </div>
+        )}
+      </div>
+    );
   };
 
   // Evidence photos handlers
@@ -700,177 +885,109 @@ export function ReportTab({
           </div>
         ) : (
           <div className="space-y-3">
-            {compact ? (
-              /* Stacked compact rows for Split View so inputs are spacious */
-              <div className="space-y-2.5">
-                {report.equipment.map((item, idx) => (
-                  <div
-                    key={item.id}
-                    className="rounded-lg border border-slate-200 bg-slate-50/50 p-3 space-y-2"
-                  >
-                    <div className="flex items-center gap-2">
+            <div className="space-y-3">
+              {report.equipment.map((item, idx) => (
+                <div
+                  key={item.id}
+                  className="rounded-lg border border-slate-200 bg-slate-50/50 p-3.5"
+                >
+                  <div className="mb-2 flex items-center justify-between gap-2">
+                    <span className="font-mono text-[11px] font-semibold text-slate-500 tabular-nums">
+                      Item {String(idx + 1).padStart(2, '0')}
+                    </span>
+                    <div className="flex items-center gap-1">
+                      <button
+                        type="button"
+                        disabled={idx === 0}
+                        onClick={() => moveEquipmentRow(idx, -1)}
+                        title="Subir item"
+                        className="rounded border border-slate-200 bg-white p-1.5 text-slate-600 hover:bg-slate-100 disabled:opacity-35 cursor-pointer"
+                      >
+                        <ArrowUp className="h-3 w-3" />
+                      </button>
+                      <button
+                        type="button"
+                        disabled={idx === report.equipment.length - 1}
+                        onClick={() => moveEquipmentRow(idx, 1)}
+                        title="Descer item"
+                        className="rounded border border-slate-200 bg-white p-1.5 text-slate-600 hover:bg-slate-100 disabled:opacity-35 cursor-pointer"
+                      >
+                        <ArrowDown className="h-3 w-3" />
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => removeEquipmentRow(item.id)}
+                        title="Excluir item"
+                        className="rounded border border-slate-200 bg-white p-1.5 text-slate-500 hover:border-red-200 hover:bg-red-50 hover:text-red-700 cursor-pointer"
+                      >
+                        <Trash2 className="h-3 w-3" />
+                      </button>
+                    </div>
+                  </div>
+
+                  <div className={`grid grid-cols-1 gap-2.5 ${compact ? 'sm:grid-cols-12' : 'md:grid-cols-12'}`}>
+                    <div className={compact ? 'sm:col-span-9' : 'md:col-span-4'}>
+                      <label className="mb-1 block text-[10px] font-semibold text-slate-500">
+                        Item / Equipamento
+                      </label>
                       <input
                         type="text"
                         value={item.name}
-                        onChange={(e) => updateEquipmentRow(item.id, { name: e.target.value })}
-                        placeholder="Item / Equipamento"
-                        className="flex-1 rounded-md border border-slate-200 bg-white px-2.5 py-1.5 text-xs font-semibold text-slate-900 focus:border-slate-500 focus:outline-none"
+                        onChange={(e) =>
+                          updateEquipmentRow(item.id, { name: e.target.value })
+                        }
+                        placeholder="Ex.: Switch Intelbras Gigabit LAN PoE 24p"
+                        className="w-full rounded-md border border-slate-200 bg-white px-2.5 py-2 text-xs font-semibold text-slate-900 focus:border-slate-500 focus:outline-none"
                       />
+                    </div>
+                    <div className={compact ? 'sm:col-span-3' : 'md:col-span-2'}>
+                      <label className="mb-1 block text-[10px] font-semibold text-slate-500">
+                        Qtd.
+                      </label>
                       <input
                         type="text"
                         value={item.quantity}
-                        onChange={(e) => updateEquipmentRow(item.id, { quantity: e.target.value })}
+                        onChange={(e) =>
+                          updateEquipmentRow(item.id, { quantity: e.target.value })
+                        }
                         placeholder="01 un"
-                        className="w-20 rounded-md border border-slate-200 bg-white px-2 py-1.5 font-mono text-xs text-slate-900 tabular-nums focus:border-slate-500 focus:outline-none"
+                        className="w-full rounded-md border border-slate-200 bg-white px-2.5 py-2 font-mono text-xs text-slate-900 tabular-nums focus:border-slate-500 focus:outline-none"
                       />
                     </div>
-                    <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
+                    <div className={compact ? 'sm:col-span-6' : 'md:col-span-3'}>
+                      <label className="mb-1 block text-[10px] font-semibold text-slate-500">
+                        Capacidade / Função Técnica
+                      </label>
                       <input
                         type="text"
                         value={item.capacityOrRole}
                         onChange={(e) =>
                           updateEquipmentRow(item.id, { capacityOrRole: e.target.value })
                         }
-                        placeholder="Capacidade / Função Técnica"
-                        className="w-full rounded-md border border-slate-200 bg-white px-2.5 py-1.5 text-xs text-slate-800 focus:border-slate-500 focus:outline-none"
+                        placeholder="Ex.: 24p PoE+ · Uplink SFP · VLAN"
+                        className="w-full rounded-md border border-slate-200 bg-white px-2.5 py-2 text-xs text-slate-800 focus:border-slate-500 focus:outline-none"
                       />
+                    </div>
+                    <div className={compact ? 'sm:col-span-6' : 'md:col-span-3'}>
+                      <label className="mb-1 block text-[10px] font-semibold text-slate-500">
+                        Status / O que fazer ou feito
+                      </label>
                       <input
                         type="text"
                         value={item.notes}
-                        onChange={(e) => updateEquipmentRow(item.id, { notes: e.target.value })}
-                        placeholder="Status / Observação"
-                        className="w-full rounded-md border border-slate-200 bg-white px-2.5 py-1.5 text-xs text-slate-800 focus:border-slate-500 focus:outline-none"
+                        onChange={(e) =>
+                          updateEquipmentRow(item.id, { notes: e.target.value })
+                        }
+                        placeholder="Ex.: Substituído e testado via PoE"
+                        className="w-full rounded-md border border-slate-200 bg-white px-2.5 py-2 text-xs text-slate-800 focus:border-slate-500 focus:outline-none"
                       />
                     </div>
-                    <div className="flex items-center justify-between pt-0.5">
-                      <span className="font-mono text-[10px] text-slate-400 tabular-nums">
-                        Item {String(idx + 1).padStart(2, '0')}
-                      </span>
-                      <div className="flex items-center gap-1">
-                        <button
-                          type="button"
-                          disabled={idx === 0}
-                          onClick={() => moveEquipmentRow(idx, -1)}
-                          className="rounded border border-slate-200 bg-white p-1 text-slate-600 hover:bg-slate-100 disabled:opacity-35 cursor-pointer"
-                        >
-                          <ArrowUp className="h-3 w-3" />
-                        </button>
-                        <button
-                          type="button"
-                          disabled={idx === report.equipment.length - 1}
-                          onClick={() => moveEquipmentRow(idx, 1)}
-                          className="rounded border border-slate-200 bg-white p-1 text-slate-600 hover:bg-slate-100 disabled:opacity-35 cursor-pointer"
-                        >
-                          <ArrowDown className="h-3 w-3" />
-                        </button>
-                        <button
-                          type="button"
-                          onClick={() => removeEquipmentRow(item.id)}
-                          className="rounded border border-slate-200 bg-white p-1 text-slate-500 hover:border-red-200 hover:bg-red-50 hover:text-red-700 cursor-pointer"
-                        >
-                          <Trash2 className="h-3 w-3" />
-                        </button>
-                      </div>
-                    </div>
                   </div>
-                ))}
-              </div>
-            ) : (
-              /* Full table view */
-              <div className="overflow-x-auto">
-                <table className="w-full min-w-[760px] border-collapse text-left text-sm">
-                  <thead>
-                    <tr className="border-b border-slate-200 text-xs font-semibold text-slate-600">
-                      <th className="w-[27%] pb-2.5 pr-2">Item / Equipamento</th>
-                      <th className="w-[10%] pb-2.5 px-2">Qtd.</th>
-                      <th className="w-[31%] pb-2.5 px-2">Capacidade / Função Técnica</th>
-                      <th className="w-[22%] pb-2.5 px-2">Status / Observação</th>
-                      <th className="w-[10%] pb-2.5 pl-2 text-right">Ordem</th>
-                    </tr>
-                  </thead>
-                  <tbody className="divide-y divide-slate-100">
-                    {report.equipment.map((item, idx) => (
-                      <tr key={item.id} className="align-top">
-                        <td className="py-2 pr-2">
-                          <input
-                            type="text"
-                            value={item.name}
-                            onChange={(e) =>
-                              updateEquipmentRow(item.id, { name: e.target.value })
-                            }
-                            placeholder="Ex.: Switch Intelbras Gigabit LAN PoE 24p"
-                            className="w-full rounded-md border border-slate-200 bg-white px-2.5 py-2 text-xs text-slate-900 focus:border-slate-500 focus:outline-none"
-                          />
-                        </td>
-                        <td className="py-2 px-2">
-                          <input
-                            type="text"
-                            value={item.quantity}
-                            onChange={(e) =>
-                              updateEquipmentRow(item.id, { quantity: e.target.value })
-                            }
-                            placeholder="01 un"
-                            className="w-full rounded-md border border-slate-200 bg-white px-2 py-2 font-mono text-xs text-slate-900 tabular-nums focus:border-slate-500 focus:outline-none"
-                          />
-                        </td>
-                        <td className="py-2 px-2">
-                          <input
-                            type="text"
-                            value={item.capacityOrRole}
-                            onChange={(e) =>
-                              updateEquipmentRow(item.id, { capacityOrRole: e.target.value })
-                            }
-                            placeholder="Ex.: 24p PoE+ · Uplink SFP · VLAN"
-                            className="w-full rounded-md border border-slate-200 bg-white px-2.5 py-2 text-xs text-slate-900 focus:border-slate-500 focus:outline-none"
-                          />
-                        </td>
-                        <td className="py-2 px-2">
-                          <input
-                            type="text"
-                            value={item.notes}
-                            onChange={(e) =>
-                              updateEquipmentRow(item.id, { notes: e.target.value })
-                            }
-                            placeholder="Ex.: Substituição — rack central"
-                            className="w-full rounded-md border border-slate-200 bg-white px-2.5 py-2 text-xs text-slate-900 focus:border-slate-500 focus:outline-none"
-                          />
-                        </td>
-                        <td className="py-2 pl-2">
-                          <div className="flex items-center justify-end gap-1 pt-0.5">
-                            <button
-                              type="button"
-                              disabled={idx === 0}
-                              onClick={() => moveEquipmentRow(idx, -1)}
-                              title="Subir linha"
-                              className="rounded border border-slate-200 bg-white p-1.5 text-slate-600 hover:bg-slate-50 disabled:opacity-35 cursor-pointer"
-                            >
-                              <ArrowUp className="h-3 w-3" />
-                            </button>
-                            <button
-                              type="button"
-                              disabled={idx === report.equipment.length - 1}
-                              onClick={() => moveEquipmentRow(idx, 1)}
-                              title="Descer linha"
-                              className="rounded border border-slate-200 bg-white p-1.5 text-slate-600 hover:bg-slate-50 disabled:opacity-35 cursor-pointer"
-                            >
-                              <ArrowDown className="h-3 w-3" />
-                            </button>
-                            <button
-                              type="button"
-                              onClick={() => removeEquipmentRow(item.id)}
-                              title="Excluir linha"
-                              className="rounded border border-slate-200 bg-white p-1.5 text-slate-500 hover:border-red-200 hover:bg-red-50 hover:text-red-700 cursor-pointer"
-                            >
-                              <Trash2 className="h-3 w-3" />
-                            </button>
-                          </div>
-                        </td>
-                      </tr>
-                    ))}
-                  </tbody>
-                </table>
-              </div>
-            )}
+
+                  {renderEquipmentPhotosStrip(item)}
+                </div>
+              ))}
+            </div>
 
             {/* Table Summary Footer */}
             <div className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-slate-200 bg-slate-50 px-3.5 py-2 text-xs text-slate-600">
@@ -898,11 +1015,11 @@ export function ReportTab({
             <div className="flex items-center gap-2">
               <Camera className="h-4 w-4 text-slate-600" />
               <h2 className="font-display text-base font-semibold text-slate-900">
-                Galeria de Evidências Fotográficas
+                Galeria Geral de Evidências <span className="font-normal text-slate-400">(opcional)</span>
               </h2>
             </div>
             <p className="mt-1 text-xs text-slate-500">
-              Escolha quantas fotos serão exibidas por linha no PDF A4 e informe data/local e legenda técnica.
+              Para fotos de Antes e Depois de um equipamento específico, anexe diretamente acima no card do item. Use esta área apenas para fotos gerais do local.
             </p>
           </div>
 

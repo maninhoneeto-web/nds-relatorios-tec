@@ -73,7 +73,12 @@ export function loadCurrentReport(): ReportData {
         ...(parsed.client ?? {}),
       },
       sections: Array.isArray(parsed.sections) ? parsed.sections : fallback.sections,
-      equipment: Array.isArray(parsed.equipment) ? parsed.equipment : fallback.equipment,
+      equipment: Array.isArray(parsed.equipment)
+        ? parsed.equipment.map((item) => ({
+            ...item,
+            photos: Array.isArray(item.photos) ? item.photos : [],
+          }))
+        : fallback.equipment,
       photos: Array.isArray(parsed.photos)
         ? parsed.photos.map((p) => ({
             ...p,

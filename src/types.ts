@@ -56,12 +56,23 @@ export interface ReportSection {
   content: string;
 }
 
+export type EquipmentPhotoTag = 'antes' | 'depois' | 'registro';
+
+export interface EquipmentPhoto {
+  id: string;
+  dataUrl: string;
+  tag: EquipmentPhotoTag;
+  caption: string;
+  fileName: string;
+}
+
 export interface EquipmentItem {
   id: string;
   name: string;
   quantity: string;
   capacityOrRole: string;
   notes: string;
+  photos?: EquipmentPhoto[];
 }
 
 export interface EvidencePhoto {

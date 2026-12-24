@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react';
+import { Fragment, useEffect, useRef, useState } from 'react';
 import {
   Printer,
   ZoomIn,
@@ -10,7 +10,13 @@ import {
   MinusCircle,
   RefreshCw,
 } from 'lucide-react';
-import { ChecklistStatus, CompanyProfile, ReportData, VerdictStatus } from '../types';
+import {
+  ChecklistStatus,
+  CompanyProfile,
+  EquipmentPhotoTag,
+  ReportData,
+  VerdictStatus,
+} from '../types';
 import { formatDateBR } from '../utils/storage';
 
 interface LetterheadPreviewProps {
@@ -47,6 +53,24 @@ const CHECKLIST_STYLES: Record<
     label: 'N/A',
     className: 'border-slate-200 bg-slate-100 text-slate-600',
     icon: MinusCircle,
+  },
+};
+
+const EQUIPMENT_TAG_META: Record<
+  EquipmentPhotoTag,
+  { label: string; className: string }
+> = {
+  antes: {
+    label: 'Antes',
+    className: 'border-amber-300 bg-amber-50 text-amber-800',
+  },
+  depois: {
+    label: 'Depois',
+    className: 'border-emerald-300 bg-emerald-50 text-emerald-800',
+  },
+  registro: {
+    label: 'Registro',
+    className: 'border-slate-300 bg-slate-100 text-slate-700',
   },
 };
 
@@ -623,25 +647,82 @@ export function LetterheadPreview({
                                 </tr>
                               </thead>
                               <tbody>
-                                {filledEquipment.map((row, idx) => (
-                                  <tr
-                                    key={row.id}
-                                    className={idx % 2 === 1 ? 'bg-slate-50' : 'bg-white'}
-                                  >
-                                    <td className="border border-slate-200 px-2.5 py-1.5 align-top font-semibold text-slate-900">
-                                      {row.name || '—'}
-                                    </td>
-                                    <td className="border border-slate-200 px-2 py-1.5 text-center align-top font-mono text-[8.2pt] font-medium text-slate-800 tabular-nums whitespace-nowrap">
-                                      {row.quantity || '—'}
-                                    </td>
-                                    <td className="border border-slate-200 px-2.5 py-1.5 align-top text-slate-700 leading-snug">
-                                      {row.capacityOrRole || '—'}
-                                    </td>
-                                    <td className="border border-slate-200 px-2.5 py-1.5 align-top text-slate-600 leading-snug">
-                                      {row.notes || '—'}
-                                    </td>
-                                  </tr>
-                                ))}
+                                {filledEquipment.map((row, idx) => {
+                                  const rowPhotos = row.photos ?? [];
+                                  const rowBg = idx % 2 === 1 ? 'bg-slate-50' : 'bg-white';
+                                  return (
+                                    <Fragment key={row.id}>
+                                      <tr
+                                        className={`${rowBg} ${
+                                          rowPhotos.length > 0 ? 'print-break-after-avoid' : ''
+                                        }`}
+                                      >
+                                        <td className="border border-slate-200 px-2.5 py-1.5 align-top font-semibold text-slate-900">
+                                          {row.name || '—'}
+                                        </td>
+                                        <td className="border border-slate-200 px-2 py-1.5 text-center align-top font-mono text-[8.2pt] font-medium text-slate-800 tabular-nums whitespace-nowrap">
+                                          {row.quantity || '—'}
+                                        </td>
+                                        <td className="border border-slate-200 px-2.5 py-1.5 align-top text-slate-700 leading-snug">
+                                          {row.capacityOrRole || '—'}
+                                        </td>
+                                        <td className="border border-slate-200 px-2.5 py-1.5 align-top text-slate-600 leading-snug">
+                                          {row.notes || '—'}
+                                        </td>
+                                      </tr>
+                                      {rowPhotos.length > 0 && (
+                                        <tr className={`print-avoid-break ${rowBg}`}>
+                                          <td
+                                            colSpan={4}
+                                            className="border border-slate-200 px-2.5 py-2"
+                                          >
+                                            <div
+                                              className={`grid gap-2.5 ${
+                                                rowPhotos.length >= 3
+                                                  ? 'grid-cols-3'
+                                                  : 'grid-cols-2'
+                                              }`}
+                                            >
+                                              {rowPhotos.map((photo) => {
+                                                const tagMeta = EQUIPMENT_TAG_META[photo.tag];
+                                                return (
+                                                  <figure
+                                                    key={photo.id}
+                                                    className="print-avoid-break overflow-hidden rounded border border-slate-200 bg-white"
+                                                  >
+                                                    <div className="aspect-[4/3] w-full bg-slate-100">
+                                                      <img
+                                                        src={photo.dataUrl}
+                                                        alt={
+                                                          photo.caption ||
+                                                          `${tagMeta.label} — ${row.name}`
+                                                        }
+                                                        referrerPolicy="no-referrer"
+                                                        className="h-full w-full object-cover"
+                                                      />
+                                                    </div>
+                                                    <figcaption className="flex flex-col gap-1 border-t border-slate-200 bg-slate-50 px-2 py-1.5">
+                                                      <span
+                                                        className={`self-start rounded border px-1.5 py-0.5 text-[6.8pt] font-bold leading-none ${tagMeta.className}`}
+                                                      >
+                                                        {tagMeta.label}
+                                                      </span>
+                                                      {photo.caption.trim() && (
+                                                        <span className="text-[7.5pt] leading-snug text-slate-700">
+                                                          {photo.caption}
+                                                        </span>
+                                                      )}
+                                                    </figcaption>
+                                                  </figure>
+                                                );
+                                              })}
+                                            </div>
+                                          </td>
+                                        </tr>
+                                      )}
+                                    </Fragment>
+                                  );
+                                })}
                               </tbody>
                               <tfoot>
                                 <tr className="bg-slate-100 text-[8pt] text-slate-700">
