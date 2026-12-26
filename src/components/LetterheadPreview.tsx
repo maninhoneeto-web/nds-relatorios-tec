@@ -212,6 +212,9 @@ export function LetterheadPreview({
     .filter((s, idx) => s.content.trim().length > 0 || (idx === 2 && report.videosSentSeparately));
 
   const checklistItems = report.checklistBySystem[report.systemType];
+  const evaluatedChecklistCount = checklistItems.filter(
+    (c) => c.status !== 'na'
+  ).length;
   const hasEvaluatedChecklist = checklistItems.some(
     (c) => c.status !== 'na' || c.note.trim().length > 0
   );
@@ -575,8 +578,8 @@ export function LetterheadPreview({
                       <section className="print-avoid-break pt-0.5">
                         <h2 className="print-break-after-avoid mb-2 flex items-baseline justify-between gap-2 border-b border-slate-200 pb-0.5 font-display text-[10pt] font-bold text-slate-900">
                           <span>Checklist Técnico · {systemMeta.shortLabel}</span>
-                          <span className="font-mono text-[7.2pt] font-normal text-slate-500">
-                            6 itens verificados
+                          <span className="font-mono text-[7.2pt] font-normal text-slate-500 tabular-nums">
+                            {evaluatedChecklistCount}/{checklistItems.length} avaliados
                           </span>
                         </h2>
 

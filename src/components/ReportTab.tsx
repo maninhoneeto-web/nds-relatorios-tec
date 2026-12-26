@@ -128,6 +128,33 @@ const VERDICT_OPTIONS: {
   },
 ];
 
+const DEFAULT_VERDICT_SUMMARIES: Record<
+  'hd' | 'ip',
+  Record<Exclude<VerdictStatus, ''>, string>
+> = {
+  hd: {
+    resolvido:
+      'Atendimento concluído com sistema HD restabelecido, imagem validada e gravação ativa no DVR.',
+    ressalvas:
+      'Sistema HD operacional, porém com pontos de atenção registrados que requerem acompanhamento preventivo.',
+    pendente:
+      'Aguardando aprovação de orçamento ou troca de componentes para normalização completa do sistema HD / DVR.',
+  },
+  ip: {
+    resolvido:
+      'Atendimento concluído com câmeras IP restabelecidas, alimentação PoE estável e gravação ativa no NVR.',
+    ressalvas:
+      'Sistema IP operacional, porém com pontos de atenção na rede/NVR registrados para acompanhamento.',
+    pendente:
+      'Aguardando aprovação de orçamento ou troca de ativos de rede/NVR para normalização completa do sistema IP.',
+  },
+};
+
+const ALL_DEFAULT_VERDICT_SUMMARIES = new Set<string>([
+  ...Object.values(DEFAULT_VERDICT_SUMMARIES.hd),
+  ...Object.values(DEFAULT_VERDICT_SUMMARIES.ip),
+]);
+
 function moveItem<T>(list: T[], index: number, direction: -1 | 1): T[] {
   const target = index + direction;
   if (target < 0 || target >= list.length) return list;
@@ -153,6 +180,9 @@ export function ReportTab({
   const [isUploadingPhotos, setIsUploadingPhotos] = useState(false);
   const [catalogOpen, setCatalogOpen] = useState(false);
   const [openSnippetSections, setOpenSnippetSections] = useState<Record<string, boolean>>({});
+  const [pendingVerdict, setPendingVerdict] = useState<Exclude<VerdictStatus, ''> | null>(
+    null
+  );
 
   const systemMeta = SYSTEM_META[report.systemType];
   const systemSnippets = QUICK_SNIPPETS_BY_SYSTEM[report.systemType];
@@ -589,10 +619,14 @@ export function ReportTab({
 
       {/* 5. Optional / Hideable Equipment Table */}
       <section className="rounded-xl border border-slate-200 bg-white p-4">
-        <div className="mb-3 flex flex-wrap items-start justify-between gap-2.5 border-b border-slate-100 pb-3">
-          <div className="min-w-0 flex-1">
+        <div
+          className={`mb-3 flex flex-col gap-2.5 border-b border-slate-100 pb-3 ${
+            compact ? '' : 'xl:flex-row xl:items-start xl:justify-between'
+          }`}
+        >
+          <div className="min-w-0">
             <div className="flex flex-wrap items-center gap-2">
-              <Table2 className="h-4 w-4 text-slate-600" />
+              <Table2 className="h-4 w-4 shrink-0 text-slate-600" />
               <h2 className="font-display text-base font-semibold text-slate-900">
                 Tabela de Equipamentos / Peças
               </h2>
@@ -1110,7 +1144,10 @@ export function ReportTab({
           {report.verdict && (
             <button
               type="button"
-              onClick={() => onChange({ ...report, verdict: '' })}
+              onClick={() => {
+                setPendingVerdict(null);
+                onChange({ ...report, verdict: '' });
+              }}
               className="text-[11px] font-medium text-slate-500 hover:text-slate-900 cursor-pointer"
             >
               Limpar seleção
@@ -1126,7 +1163,25 @@ export function ReportTab({
               <button
                 key={opt.value}
                 type="button"
-                onClick={() => onChange({ ...report, verdict: opt.value })}
+                onClick={() => {
+                  if (report.verdict === opt.value) return;
+                  const currentSummary = report.verdictSummary.trim();
+                  const nextDefault =
+                    DEFAULT_VERDICT_SUMMARIES[report.systemType][opt.value];
+                  if (
+                    !currentSummary ||
+                    ALL_DEFAULT_VERDICT_SUMMARIES.has(currentSummary)
+                  ) {
+                    setPendingVerdict(null);
+                    onChange({
+                      ...report,
+                      verdict: opt.value,
+                      verdictSummary: nextDefault,
+                    });
+                  } else {
+                    setPendingVerdict(opt.value);
+                  }
+                }}
                 className={`flex flex-col items-start rounded-lg border px-3 py-2.5 text-left transition-colors cursor-pointer ${
                   isSelected
                     ? opt.activeClass
@@ -1150,6 +1205,49 @@ export function ReportTab({
             );
           })}
         </div>
+
+        {pendingVerdict && (
+          <div
+            role="alertdialog"
+            aria-label="Atualizar resumo do parecer"
+            className="mt-3 flex flex-wrap items-center justify-between gap-2.5 rounded-lg border border-amber-200 bg-amber-50 px-3 py-2.5 text-xs text-amber-950"
+          >
+            <span className="leading-snug">
+              Alterar para{' '}
+              <strong>
+                {VERDICT_OPTIONS.find((o) => o.value === pendingVerdict)?.label}
+              </strong>
+              : deseja substituir o resumo atual pela frase padrão correspondente?
+            </span>
+            <div className="flex flex-wrap items-center gap-1.5 shrink-0">
+              <button
+                type="button"
+                onClick={() => {
+                  onChange({ ...report, verdict: pendingVerdict });
+                  setPendingVerdict(null);
+                }}
+                className="rounded-md border border-amber-300 bg-white px-2.5 py-1 text-[11px] font-semibold text-slate-800 hover:bg-slate-50 cursor-pointer"
+              >
+                Manter texto atual
+              </button>
+              <button
+                type="button"
+                onClick={() => {
+                  onChange({
+                    ...report,
+                    verdict: pendingVerdict,
+                    verdictSummary:
+                      DEFAULT_VERDICT_SUMMARIES[report.systemType][pendingVerdict],
+                  });
+                  setPendingVerdict(null);
+                }}
+                className="rounded-md bg-slate-900 px-2.5 py-1 text-[11px] font-semibold text-white hover:bg-slate-800 cursor-pointer"
+              >
+                Atualizar frase padrão
+              </button>
+            </div>
+          </div>
+        )}
 
         <div className="mt-3">
           <label htmlFor="verdict-summary" className={labelClass}>

@@ -69,6 +69,7 @@ export default function App() {
   const [pendingTemplate, setPendingTemplate] = useState<ReportTemplateMeta['id'] | null>(
     null
   );
+  const [pendingSystemSwitch, setPendingSystemSwitch] = useState<SystemType | null>(null);
 
   const showToast = (message: string) => {
     setToastMessage(message);
@@ -108,6 +109,15 @@ export default function App() {
 
   const handleSwitchSystem = (nextSystem: SystemType) => {
     if (report.systemType === nextSystem) return;
+    const hasFilledContent =
+      report.title.trim().length > 0 ||
+      report.sections.some((s) => s.content.trim().length > 0) ||
+      report.verdictSummary.trim().length > 0 ||
+      report.equipment.length > 0;
+    if (hasFilledContent) {
+      setPendingSystemSwitch(nextSystem);
+      return;
+    }
     setReport((prev) => ({
       ...prev,
       systemType: nextSystem,
@@ -117,6 +127,39 @@ export default function App() {
         ? 'Modo alterado para Sistema HD (Analógico / DVR).'
         : 'Modo alterado para Sistema IP (NVR / Rede Estruturada).'
     );
+  };
+
+  const confirmSystemSwitch = (loadDefaultTemplate: boolean) => {
+    if (!pendingSystemSwitch) return;
+    const nextSystem = pendingSystemSwitch;
+    if (loadDefaultTemplate) {
+      setReport((prev) => {
+        const next = createReportFromTemplate(
+          'corrective',
+          nextSystem,
+          prev.client,
+          prev.checklistBySystem
+        );
+        return {
+          ...next,
+          beforeAfterPairs: prev.beforeAfterPairs,
+          photos: prev.photos,
+          photoColumns: prev.photoColumns,
+        };
+      });
+      showToast(
+        `Modelo padrão carregado para ${SYSTEM_META[nextSystem].shortLabel}.`
+      );
+    } else {
+      setReport((prev) => ({
+        ...prev,
+        systemType: nextSystem,
+      }));
+      showToast(
+        `Modo alterado para ${SYSTEM_META[nextSystem].shortLabel} mantendo o texto atual.`
+      );
+    }
+    setPendingSystemSwitch(null);
   };
 
   const completion = useMemo(() => {
@@ -713,6 +756,51 @@ export default function App() {
                 className="rounded-lg bg-slate-900 px-4 py-2 text-xs font-semibold text-white hover:bg-slate-800 cursor-pointer"
               >
                 Substituir pelo modelo
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* Confirmation Modal: Switch System Type (HD / IP) */}
+      {pendingSystemSwitch && (
+        <div
+          role="dialog"
+          aria-modal="true"
+          aria-labelledby="system-switch-dialog-title"
+          className="no-print fixed inset-0 z-50 flex items-center justify-center bg-slate-900/45 p-4"
+        >
+          <div className="w-full max-w-lg rounded-xl border border-slate-200 bg-white p-6 shadow-xl">
+            <h2
+              id="system-switch-dialog-title"
+              className="font-display text-lg font-semibold text-slate-900"
+            >
+              Alternar para {SYSTEM_META[pendingSystemSwitch].shortLabel}?
+            </h2>
+            <p className="mt-2 text-sm leading-relaxed text-slate-600">
+              Este laudo já possui conteúdo preenchido. Deseja carregar o modelo padrão de <strong className="font-semibold text-slate-800">{SYSTEM_META[pendingSystemSwitch].label}</strong> (evitando misturar termos de HD e IP) ou manter o texto atual? Os dados da empresa, cliente e fotos serão preservados.
+            </p>
+            <div className="mt-6 flex flex-wrap items-center justify-end gap-2">
+              <button
+                type="button"
+                onClick={() => setPendingSystemSwitch(null)}
+                className="rounded-lg border border-slate-200 bg-white px-3.5 py-2 text-xs font-semibold text-slate-700 hover:bg-slate-50 cursor-pointer"
+              >
+                Cancelar
+              </button>
+              <button
+                type="button"
+                onClick={() => confirmSystemSwitch(false)}
+                className="rounded-lg border border-slate-300 bg-white px-3.5 py-2 text-xs font-semibold text-slate-900 hover:bg-slate-50 cursor-pointer"
+              >
+                Manter texto atual
+              </button>
+              <button
+                type="button"
+                onClick={() => confirmSystemSwitch(true)}
+                className="rounded-lg bg-slate-900 px-3.5 py-2 text-xs font-semibold text-white hover:bg-slate-800 cursor-pointer"
+              >
+                Carregar modelo padrão
               </button>
             </div>
           </div>

@@ -252,7 +252,7 @@ export function ClientTab({
 
           {savedClients.length === 0 ? (
             <div className="rounded-lg border border-dashed border-slate-200 bg-slate-50 p-5 text-center text-xs text-slate-500">
-              Preencha os dados ao lado e clique em <strong className="font-semibold text-slate-700">Salvar na lista rápida</strong> para reutilizar em futuros laudos.
+              Preencha os dados acima e clique em <strong className="font-semibold text-slate-700">Salvar na lista rápida</strong> para reutilizar em futuros laudos.
             </div>
           ) : (
             <ul className="divide-y divide-slate-100">
