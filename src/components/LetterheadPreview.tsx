@@ -712,12 +712,12 @@ export function LetterheadPreview({
                                   </span>
                                 </div>
                                 {pair.beforeDataUrl ? (
-                                  <div className="aspect-[4/3] w-full bg-slate-100">
+                                  <div className="flex aspect-[4/3] max-h-[245px] w-full items-center justify-center bg-slate-50 p-1">
                                     <img
                                       src={pair.beforeDataUrl}
                                       alt={pair.beforeCaption || 'Registro fotográfico antes'}
                                       referrerPolicy="no-referrer"
-                                      className="h-full w-full object-cover"
+                                      className="max-h-full max-w-full object-contain"
                                     />
                                   </div>
                                 ) : (
@@ -740,12 +740,12 @@ export function LetterheadPreview({
                                   </span>
                                 </div>
                                 {pair.afterDataUrl ? (
-                                  <div className="aspect-[4/3] w-full bg-slate-100">
+                                  <div className="flex aspect-[4/3] max-h-[245px] w-full items-center justify-center bg-slate-50 p-1">
                                     <img
                                       src={pair.afterDataUrl}
                                       alt={pair.afterCaption || 'Registro fotográfico depois'}
                                       referrerPolicy="no-referrer"
-                                      className="h-full w-full object-cover"
+                                      className="max-h-full max-w-full object-contain"
                                     />
                                   </div>
                                 ) : (
@@ -784,7 +784,13 @@ export function LetterheadPreview({
                               key={photo.id}
                               className="print-avoid-break overflow-hidden rounded border border-slate-200 bg-white"
                             >
-                              <div className="aspect-[4/3] w-full bg-slate-100">
+                              <div
+                                className={`flex aspect-[4/3] w-full items-center justify-center bg-slate-50 p-1 ${
+                                  report.photoColumns === 3
+                                    ? 'max-h-[185px]'
+                                    : 'max-h-[245px]'
+                                }`}
+                              >
                                 <img
                                   src={photo.dataUrl}
                                   alt={
@@ -792,7 +798,7 @@ export function LetterheadPreview({
                                     `Evidência técnica ${idx + 1}`
                                   }
                                   referrerPolicy="no-referrer"
-                                  className="h-full w-full object-cover"
+                                  className="max-h-full max-w-full object-contain"
                                 />
                               </div>
                               <figcaption className="border-t border-slate-200 bg-slate-50 px-2 py-1.5">
