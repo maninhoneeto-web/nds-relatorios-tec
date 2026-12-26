@@ -10,6 +10,8 @@ import {
   Maximize2,
   Eye,
   BookOpen,
+  Video,
+  Network,
 } from 'lucide-react';
 import {
   ClientInfo,
@@ -17,6 +19,7 @@ import {
   ReportData,
   ReportTemplateMeta,
   SavedClient,
+  SystemType,
   TabId,
   WorkspaceLayout,
 } from './types';
@@ -25,6 +28,7 @@ import {
   createId,
   createReportFromTemplate,
   createSampleReport,
+  SYSTEM_META,
 } from './data/defaults';
 import {
   loadCompanyProfile,
@@ -42,7 +46,7 @@ import { LetterheadPreview } from './components/LetterheadPreview';
 const TABS: { id: TabId; label: string; shortLabel: string; icon: typeof Building2 }[] = [
   { id: 'company', label: 'Minha Empresa', shortLabel: 'Empresa', icon: Building2 },
   { id: 'client', label: 'Cliente', shortLabel: 'Cliente', icon: UserRound },
-  { id: 'report', label: 'Relatório Técnico', shortLabel: 'Relatório', icon: FileText },
+  { id: 'report', label: 'Laudo Técnico', shortLabel: 'Laudo', icon: FileText },
 ];
 
 function formatTimeNow(): string {
@@ -73,7 +77,6 @@ export default function App() {
     }, 2800);
   };
 
-  // Auto-save Company Profile
   useEffect(() => {
     const ok = saveCompanyProfile(company);
     if (ok) {
@@ -86,13 +89,11 @@ export default function App() {
     }
   }, [company]);
 
-  // Auto-save Saved Clients
   useEffect(() => {
     const ok = saveSavedClients(savedClients);
     if (ok) setLastSavedAt(formatTimeNow());
   }, [savedClients]);
 
-  // Auto-save Current Report
   useEffect(() => {
     const ok = saveCurrentReport(report);
     if (ok) {
@@ -100,13 +101,26 @@ export default function App() {
       setStorageWarning(null);
     } else {
       setStorageWarning(
-        'Limite de armazenamento do navegador atingido. Remova algumas fotos de evidência para continuar salvando automaticamente.'
+        'Limite de armazenamento do navegador atingido. Remova algumas fotos para continuar salvando automaticamente.'
       );
     }
   }, [report]);
 
-  // Report completeness checklist for progress bar
+  const handleSwitchSystem = (nextSystem: SystemType) => {
+    if (report.systemType === nextSystem) return;
+    setReport((prev) => ({
+      ...prev,
+      systemType: nextSystem,
+    }));
+    showToast(
+      nextSystem === 'hd'
+        ? 'Modo alterado para Sistema HD (Analógico / DVR).'
+        : 'Modo alterado para Sistema IP (NVR / Rede Estruturada).'
+    );
+  };
+
   const completion = useMemo(() => {
+    const activeChecklist = report.checklistBySystem[report.systemType];
     const checks = [
       { label: 'Empresa', done: Boolean(company.name.trim() && company.technicalLead.trim()) },
       { label: 'Cliente', done: Boolean(report.client.name.trim()) },
@@ -114,22 +128,24 @@ export default function App() {
         label: 'Conteúdo',
         done: Boolean(
           report.title.trim() &&
-            report.sections.some((s) => s.content.trim().length > 0)
+            report.sections.slice(0, 3).some((s) => s.content.trim().length > 0)
         ),
       },
       {
         label: 'Checklist',
-        done: report.checklist.some((c) => c.status !== 'na'),
+        done: activeChecklist.some((c) => c.status !== 'na'),
       },
       {
-        label: 'Equipamentos',
-        done: report.equipment.some((e) => e.name.trim().length > 0),
+        label: 'Fotos',
+        done:
+          report.beforeAfterPairs.some((p) => p.beforeDataUrl || p.afterDataUrl) ||
+          report.photos.length > 0,
       },
       { label: 'Parecer', done: report.verdict !== '' },
     ];
     const doneCount = checks.filter((c) => c.done).length;
     const percent = Math.round((doneCount / checks.length) * 100);
-    return { checks, doneCount, total: checks.length, percent };
+    return { doneCount, total: checks.length, percent };
   }, [company.name, company.technicalLead, report]);
 
   const handleSaveClientPreset = (client: ClientInfo) => {
@@ -137,12 +153,15 @@ export default function App() {
     if (!trimmedName) return;
 
     const existingIndex = savedClients.findIndex(
-      (c) => c.name.trim().toLowerCase() === trimmedName.toLowerCase()
+      (c) =>
+        c.name.trim().toLowerCase() === trimmedName.toLowerCase() &&
+        c.storeUnit.trim().toLowerCase() === client.storeUnit.trim().toLowerCase()
     );
 
     const record: SavedClient = {
       id: existingIndex >= 0 ? savedClients[existingIndex].id : createId('cli'),
       name: trimmedName,
+      storeUnit: client.storeUnit.trim(),
       recipient: client.recipient.trim(),
       address: client.address.trim(),
       contact: client.contact.trim(),
@@ -168,24 +187,40 @@ export default function App() {
       client: {
         ...prev.client,
         name: preset.name,
+        storeUnit: preset.storeUnit,
         recipient: preset.recipient,
         address: preset.address,
         contact: preset.contact,
       },
     }));
-    showToast(`Cliente "${preset.name}" aplicado ao relatório.`);
+    showToast(`Cliente "${preset.name}" aplicado ao laudo.`);
   };
 
   const applyTemplateNow = (templateId: ReportTemplateMeta['id']) => {
-    setReport((prev) => createReportFromTemplate(templateId, prev.client));
+    setReport((prev) => {
+      const next = createReportFromTemplate(
+        templateId,
+        prev.systemType,
+        prev.client,
+        prev.checklistBySystem
+      );
+      return {
+        ...next,
+        beforeAfterPairs: prev.beforeAfterPairs,
+        photos: prev.photos,
+        photoColumns: prev.photoColumns,
+      };
+    });
     setPendingTemplate(null);
     const labelMap: Record<ReportTemplateMeta['id'], string> = {
-      'intelbras-migration': 'Diagnóstico e Substituição (Intelbras)',
-      'network-inspection': 'Vistoria Técnica de Rede',
-      commissioning: 'Entrega de Obra / Comissionamento',
+      corrective: 'Manutenção Corretiva',
+      preventive: 'Revisão Preventiva',
+      replacement: 'Troca / Orçamento',
       blank: 'Em branco',
     };
-    showToast(`Modelo "${labelMap[templateId]}" aplicado.`);
+    showToast(
+      `Modelo "${labelMap[templateId]}" aplicado (${SYSTEM_META[report.systemType].shortLabel}).`
+    );
   };
 
   const handleRequestTemplate = (templateId: ReportTemplateMeta['id']) => {
@@ -200,17 +235,19 @@ export default function App() {
   };
 
   const handleNewReport = () => {
-    setReport(createBlankReport());
+    setReport(createBlankReport(report.systemType));
     setConfirmResetOpen(false);
     setActiveTab('client');
     if (layoutMode === 'preview') setLayoutMode('split');
-    showToast('Novo relatório iniciado. Os dados da empresa foram preservados.');
+    showToast('Novo laudo iniciado. Os dados da empresa foram preservados.');
   };
 
   const handleLoadSample = () => {
-    setReport(createSampleReport());
+    setReport(createSampleReport(report.systemType));
     setActiveTab('report');
-    showToast('Modelo completo de diagnóstico CFTV IP carregado.');
+    showToast(
+      `Exemplo carregado para ${SYSTEM_META[report.systemType].shortLabel}.`
+    );
   };
 
   const handlePrint = () => {
@@ -230,10 +267,9 @@ export default function App() {
 
   return (
     <div className="min-h-screen bg-[#F4F6F9] text-slate-900">
-      {/* Compact Executive Top Navigation Bar (hidden on print) */}
+      {/* Compact Executive Top Navigation Bar */}
       <header className="no-print sticky top-0 z-30 border-b border-slate-200 bg-white">
         <div className="mx-auto flex h-14 max-w-[1680px] items-center justify-between gap-4 px-4 sm:px-6">
-          {/* Zone 1: Brand Title */}
           <button
             type="button"
             onClick={() => {
@@ -245,7 +281,6 @@ export default function App() {
             {company.name || 'NDS CFTV Digital'}
           </button>
 
-          {/* Zone 2: Navigation Tabs */}
           <nav
             aria-label="Navegação principal"
             className="hidden md:flex items-center gap-1"
@@ -280,18 +315,15 @@ export default function App() {
             })}
           </nav>
 
-          {/* Zone 3: Primary Action */}
-          <div className="flex items-center gap-2 shrink-0">
-            <button
-              type="button"
-              onClick={handlePrint}
-              className="inline-flex items-center gap-1.5 rounded-lg px-3.5 py-2 text-xs font-semibold text-white transition-opacity hover:opacity-92 whitespace-nowrap shrink-0 cursor-pointer"
-              style={{ backgroundColor: accent }}
-            >
-              <Printer className="h-3.5 w-3.5" />
-              <span>Imprimir / PDF</span>
-            </button>
-          </div>
+          <button
+            type="button"
+            onClick={handlePrint}
+            className="inline-flex items-center gap-1.5 rounded-lg px-3.5 py-2 text-xs font-semibold text-white transition-opacity hover:opacity-92 whitespace-nowrap shrink-0 cursor-pointer"
+            style={{ backgroundColor: accent }}
+          >
+            <Printer className="h-3.5 w-3.5" />
+            <span>Imprimir / PDF</span>
+          </button>
         </div>
 
         {/* Mobile Tab Strip */}
@@ -333,7 +365,7 @@ export default function App() {
             }`}
           >
             <Eye className="h-3.5 w-3.5 shrink-0" />
-            <span>A4 / PDF</span>
+            <span>PDF A4</span>
             {layoutMode === 'preview' && (
               <span
                 className="absolute inset-x-2 bottom-0 h-[2px] rounded-full"
@@ -344,31 +376,110 @@ export default function App() {
         </nav>
       </header>
 
-      {/* Main Content */}
       <main className="print-reset mx-auto max-w-[1680px] px-4 py-4 sm:px-6">
-        {/* Compact Workspace Status + Progress + Layout Switcher Toolbar */}
-        <div className="no-print mb-5 rounded-xl border border-slate-200 bg-white px-4 py-3">
+        {/* Prominent System Type Selector (HD vs IP) */}
+        <div className="no-print mb-3 rounded-xl border border-slate-200 bg-white p-2">
+          <div
+            role="tablist"
+            aria-label="Tipo de sistema do laudo"
+            className="grid grid-cols-1 gap-2 sm:grid-cols-2"
+          >
+            <button
+              type="button"
+              role="tab"
+              aria-selected={report.systemType === 'hd'}
+              onClick={() => handleSwitchSystem('hd')}
+              className={`flex items-center justify-between gap-3 rounded-lg border px-4 py-2.5 text-left transition-colors cursor-pointer ${
+                report.systemType === 'hd'
+                  ? 'border-slate-900 bg-slate-900 text-white'
+                  : 'border-slate-200 bg-slate-50/70 text-slate-700 hover:bg-slate-100'
+              }`}
+            >
+              <div className="flex items-center gap-2.5 min-w-0">
+                <Video className="h-4 w-4 shrink-0" />
+                <div className="min-w-0">
+                  <div className="truncate font-display text-sm font-bold">
+                    Sistema HD (Analógico / DVR)
+                  </div>
+                  <div
+                    className={`truncate text-[11px] ${
+                      report.systemType === 'hd' ? 'text-slate-300' : 'text-slate-500'
+                    }`}
+                  >
+                    Fontes 12V, BNC/baluns, coaxial e DVR Multi-HD
+                  </div>
+                </div>
+              </div>
+              {report.systemType === 'hd' && (
+                <span className="shrink-0 text-[10px] font-bold tracking-wide text-slate-200">
+                  ATIVO
+                </span>
+              )}
+            </button>
+
+            <button
+              type="button"
+              role="tab"
+              aria-selected={report.systemType === 'ip'}
+              onClick={() => handleSwitchSystem('ip')}
+              className={`flex items-center justify-between gap-3 rounded-lg border px-4 py-2.5 text-left transition-colors cursor-pointer ${
+                report.systemType === 'ip'
+                  ? 'border-slate-900 bg-slate-900 text-white'
+                  : 'border-slate-200 bg-slate-50/70 text-slate-700 hover:bg-slate-100'
+              }`}
+            >
+              <div className="flex items-center gap-2.5 min-w-0">
+                <Network className="h-4 w-4 shrink-0" />
+                <div className="min-w-0">
+                  <div className="truncate font-display text-sm font-bold">
+                    Sistema IP (NVR / Rede Estruturada)
+                  </div>
+                  <div
+                    className={`truncate text-[11px] ${
+                      report.systemType === 'ip' ? 'text-slate-300' : 'text-slate-500'
+                    }`}
+                  >
+                    Switches PoE, RTSP/ONVIF, Cat6 e NVR
+                  </div>
+                </div>
+              </div>
+              {report.systemType === 'ip' && (
+                <span className="shrink-0 text-[10px] font-bold tracking-wide text-slate-200">
+                  ATIVO
+                </span>
+              )}
+            </button>
+          </div>
+        </div>
+
+        {/* Workspace Toolbar: Status, Progress, Layout Switch, Actions */}
+        <div className="no-print mb-4 rounded-xl border border-slate-200 bg-white px-4 py-2.5">
           <div className="flex flex-wrap items-center justify-between gap-3">
-            {/* Status + Completeness Progress */}
-            <div className="flex flex-wrap items-center gap-x-4 gap-y-2 min-w-0">
-              <div className="flex flex-wrap items-center gap-x-2 gap-y-0.5 text-xs text-slate-500">
+            <div className="flex flex-wrap items-center gap-x-3 gap-y-1.5 min-w-0">
+              <div className="flex flex-wrap items-center gap-x-2 text-xs text-slate-500">
                 <span className="font-mono font-semibold text-slate-800 tabular-nums">
                   {report.client.protocolNumber || 'Sem protocolo'}
                 </span>
+                {report.client.serviceOrderNumber && (
+                  <>
+                    <span aria-hidden="true">·</span>
+                    <span className="font-mono text-slate-700 tabular-nums">
+                      {report.client.serviceOrderNumber}
+                    </span>
+                  </>
+                )}
                 <span aria-hidden="true">·</span>
-                <span className="tabular-nums">
-                  Rascunho salvo automaticamente ({lastSavedAt})
-                </span>
+                <span className="tabular-nums">Salvo às {lastSavedAt}</span>
               </div>
 
-              <div className="flex items-center gap-2.5">
+              <div className="flex items-center gap-2">
                 <div
-                  className="h-1.5 w-28 overflow-hidden rounded-full bg-slate-200"
+                  className="h-1.5 w-24 overflow-hidden rounded-full bg-slate-200"
                   role="progressbar"
                   aria-valuenow={completion.percent}
                   aria-valuemin={0}
                   aria-valuemax={100}
-                  aria-label="Progresso de preenchimento do relatório"
+                  aria-label="Progresso de preenchimento do laudo"
                 >
                   <div
                     className="h-full transition-all duration-200"
@@ -379,14 +490,12 @@ export default function App() {
                   />
                 </div>
                 <span className="font-mono text-[11px] font-semibold text-slate-700 tabular-nums">
-                  {completion.doneCount}/{completion.total} seções ({completion.percent}%)
+                  {completion.doneCount}/{completion.total} ({completion.percent}%)
                 </span>
               </div>
             </div>
 
-            {/* Right Controls: View Switcher + Quick Actions */}
             <div className="flex flex-wrap items-center gap-2 shrink-0">
-              {/* View mode segmented control (desktop) */}
               <div
                 role="group"
                 aria-label="Modo de visualização"
@@ -395,7 +504,7 @@ export default function App() {
                 <button
                   type="button"
                   onClick={() => setLayoutMode('split')}
-                  className={`inline-flex items-center gap-1.5 rounded-md px-2.5 py-1.5 text-xs font-medium transition-colors whitespace-nowrap cursor-pointer ${
+                  className={`inline-flex items-center gap-1.5 rounded-md px-2.5 py-1 text-xs font-medium whitespace-nowrap cursor-pointer ${
                     layoutMode === 'split'
                       ? 'bg-white text-slate-900 font-semibold shadow-xs'
                       : 'text-slate-600 hover:text-slate-900'
@@ -407,7 +516,7 @@ export default function App() {
                 <button
                   type="button"
                   onClick={() => setLayoutMode('edit')}
-                  className={`inline-flex items-center gap-1.5 rounded-md px-2.5 py-1.5 text-xs font-medium transition-colors whitespace-nowrap cursor-pointer ${
+                  className={`inline-flex items-center gap-1.5 rounded-md px-2.5 py-1 text-xs font-medium whitespace-nowrap cursor-pointer ${
                     layoutMode === 'edit'
                       ? 'bg-white text-slate-900 font-semibold shadow-xs'
                       : 'text-slate-600 hover:text-slate-900'
@@ -419,7 +528,7 @@ export default function App() {
                 <button
                   type="button"
                   onClick={() => setLayoutMode('preview')}
-                  className={`inline-flex items-center gap-1.5 rounded-md px-2.5 py-1.5 text-xs font-medium transition-colors whitespace-nowrap cursor-pointer ${
+                  className={`inline-flex items-center gap-1.5 rounded-md px-2.5 py-1 text-xs font-medium whitespace-nowrap cursor-pointer ${
                     layoutMode === 'preview'
                       ? 'bg-white text-slate-900 font-semibold shadow-xs'
                       : 'text-slate-600 hover:text-slate-900'
@@ -433,7 +542,7 @@ export default function App() {
               <button
                 type="button"
                 onClick={handleLoadSample}
-                className="inline-flex items-center gap-1.5 rounded-lg border border-slate-200 bg-white px-3 py-1.5 text-xs font-semibold text-slate-700 transition-colors hover:bg-slate-50 whitespace-nowrap cursor-pointer"
+                className="inline-flex items-center gap-1.5 rounded-lg border border-slate-200 bg-white px-3 py-1.5 text-xs font-semibold text-slate-700 hover:bg-slate-50 whitespace-nowrap cursor-pointer"
               >
                 <BookOpen className="h-3.5 w-3.5" />
                 Exemplo
@@ -442,7 +551,7 @@ export default function App() {
               <button
                 type="button"
                 onClick={() => setConfirmResetOpen(true)}
-                className="inline-flex items-center gap-1.5 rounded-lg border border-slate-200 bg-white px-3 py-1.5 text-xs font-semibold text-slate-700 transition-colors hover:bg-slate-50 whitespace-nowrap cursor-pointer"
+                className="inline-flex items-center gap-1.5 rounded-lg border border-slate-200 bg-white px-3 py-1.5 text-xs font-semibold text-slate-700 hover:bg-slate-50 whitespace-nowrap cursor-pointer"
               >
                 <FilePlus2 className="h-3.5 w-3.5" />
                 Novo
@@ -451,7 +560,6 @@ export default function App() {
           </div>
         </div>
 
-        {/* Storage warning banner if quota exceeded */}
         {storageWarning && (
           <div className="no-print mb-4 flex items-center gap-2.5 rounded-lg border border-amber-200 bg-amber-50 px-4 py-3 text-xs font-medium text-amber-900">
             <AlertTriangle className="h-4 w-4 shrink-0 text-amber-700" />
@@ -473,8 +581,7 @@ export default function App() {
           />
         ) : layoutMode === 'split' ? (
           <div className="print-reset grid grid-cols-1 gap-5 lg:grid-cols-12 items-start">
-            {/* Left Column: Editor (hidden on print) */}
-            <div className="no-print lg:col-span-6 xl:col-span-6 min-w-0">
+            <div className="no-print lg:col-span-6 min-w-0">
               {activeTab === 'company' && (
                 <CompanyTab company={company} compact onChange={setCompany} />
               )}
@@ -499,8 +606,7 @@ export default function App() {
               )}
             </div>
 
-            {/* Right Column: Live A4 Preview (sticky on desktop) */}
-            <div className="print-reset hidden lg:block lg:col-span-6 xl:col-span-6 lg:sticky lg:top-[72px] min-w-0">
+            <div className="print-reset hidden lg:block lg:col-span-6 lg:sticky lg:top-[70px] min-w-0">
               <LetterheadPreview
                 company={company}
                 report={report}
@@ -512,7 +618,6 @@ export default function App() {
             </div>
           </div>
         ) : (
-          /* Full-width Edit Mode */
           <div className="no-print mx-auto max-w-6xl">
             {activeTab === 'company' && (
               <CompanyTab company={company} onChange={setCompany} />
@@ -538,7 +643,7 @@ export default function App() {
         )}
       </main>
 
-      {/* Confirmation Modal for "Novo Relatório" */}
+      {/* Confirmation Modal: New Report */}
       {confirmResetOpen && (
         <div
           role="dialog"
@@ -551,10 +656,10 @@ export default function App() {
               id="reset-dialog-title"
               className="font-display text-lg font-semibold text-slate-900"
             >
-              Iniciar novo relatório?
+              Iniciar novo laudo?
             </h2>
             <p className="mt-2 text-sm leading-relaxed text-slate-600">
-              Os dados do cliente, checklist, seções técnicas, equipamentos, fotos e parecer atual serão limpos e um novo protocolo será gerado. Os dados e a logo da aba <strong className="font-semibold text-slate-800">Minha Empresa</strong> e a lista de clientes salvos serão preservados.
+              Os dados do cliente, os 3 blocos técnicos, checklist, tabela de equipamentos, fotos Antes/Depois e adicionais serão limpos. Os dados e a logo da <strong className="font-semibold text-slate-800">Minha Empresa</strong> e a lista de clientes salvos serão preservados.
             </p>
             <div className="mt-6 flex items-center justify-end gap-2.5">
               <button
@@ -576,7 +681,7 @@ export default function App() {
         </div>
       )}
 
-      {/* Confirmation Modal for applying Template over existing text */}
+      {/* Confirmation Modal: Apply Template */}
       {pendingTemplate && (
         <div
           role="dialog"
@@ -589,10 +694,10 @@ export default function App() {
               id="tpl-dialog-title"
               className="font-display text-lg font-semibold text-slate-900"
             >
-              Aplicar modelo pronto?
+              Aplicar modelo ({SYSTEM_META[report.systemType].shortLabel})?
             </h2>
             <p className="mt-2 text-sm leading-relaxed text-slate-600">
-              O modelo selecionado substituirá o título, as seções técnicas, o checklist, a tabela de equipamentos e o parecer atual. Os dados da <strong className="font-semibold text-slate-800">Minha Empresa</strong> e do <strong className="font-semibold text-slate-800">Cliente</strong> serão mantidos.
+              O modelo substituirá o título, os 3 blocos técnicos, o checklist de {SYSTEM_META[report.systemType].shortLabel}, a tabela de equipamentos e o parecer final. Os dados de <strong className="font-semibold text-slate-800">Minha Empresa</strong>, <strong className="font-semibold text-slate-800">Cliente</strong> e fotos já anexadas serão preservados.
             </p>
             <div className="mt-6 flex items-center justify-end gap-2.5">
               <button
@@ -614,7 +719,6 @@ export default function App() {
         </div>
       )}
 
-      {/* Subtle Toast Feedback */}
       {toastMessage && (
         <div
           role="status"

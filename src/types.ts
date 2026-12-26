@@ -2,14 +2,16 @@ export type TabId = 'company' | 'client' | 'report';
 
 export type WorkspaceLayout = 'split' | 'edit' | 'preview';
 
-export type ChecklistStatus = 'aprovado' | 'atencao' | 'critico' | 'na';
+export type SystemType = 'hd' | 'ip';
 
-export type VerdictStatus =
+export type ChecklistStatus =
   | 'aprovado'
-  | 'ressalvas'
-  | 'substituicao'
+  | 'corrigido'
+  | 'atencao'
   | 'reprovado'
-  | '';
+  | 'na';
+
+export type VerdictStatus = 'resolvido' | 'ressalvas' | 'pendente' | '';
 
 export interface ChecklistItem {
   id: string;
@@ -34,16 +36,21 @@ export interface CompanyProfile {
 
 export interface ClientInfo {
   name: string;
+  storeUnit: string;
   recipient: string;
   address: string;
   contact: string;
   protocolNumber: string;
+  serviceOrderNumber: string;
   issueDate: string;
+  signerName: string;
+  signerRole: string;
 }
 
 export interface SavedClient {
   id: string;
   name: string;
+  storeUnit: string;
   recipient: string;
   address: string;
   contact: string;
@@ -56,23 +63,21 @@ export interface ReportSection {
   content: string;
 }
 
-export type EquipmentPhotoTag = 'antes' | 'depois' | 'registro';
-
-export interface EquipmentPhoto {
-  id: string;
-  dataUrl: string;
-  tag: EquipmentPhotoTag;
-  caption: string;
-  fileName: string;
-}
-
 export interface EquipmentItem {
   id: string;
   name: string;
   quantity: string;
   capacityOrRole: string;
   notes: string;
-  photos?: EquipmentPhoto[];
+}
+
+export interface BeforeAfterPair {
+  id: string;
+  title: string;
+  beforeDataUrl: string | null;
+  beforeCaption: string;
+  afterDataUrl: string | null;
+  afterCaption: string;
 }
 
 export interface EvidencePhoto {
@@ -80,22 +85,24 @@ export interface EvidencePhoto {
   dataUrl: string;
   caption: string;
   dateLocation: string;
-  fileName: string;
 }
 
 export interface ReportData {
+  systemType: SystemType;
   docType: string;
   title: string;
+  sections: ReportSection[];
+  videosSentSeparately: boolean;
+  checklistBySystem: Record<SystemType, ChecklistItem[]>;
+  showEquipmentTable: boolean;
   equipmentSectionTitle: string;
+  equipment: EquipmentItem[];
+  beforeAfterPairs: BeforeAfterPair[];
   photosSectionTitle: string;
   photoColumns: 2 | 3;
-  clientSignatureLabel: string;
-  checklist: ChecklistItem[];
+  photos: EvidencePhoto[];
   verdict: VerdictStatus;
   verdictSummary: string;
-  sections: ReportSection[];
-  equipment: EquipmentItem[];
-  photos: EvidencePhoto[];
   client: ClientInfo;
 }
 
@@ -120,7 +127,7 @@ export interface EquipmentCatalogPreset {
 }
 
 export interface ReportTemplateMeta {
-  id: 'intelbras-migration' | 'network-inspection' | 'commissioning' | 'blank';
+  id: 'corrective' | 'preventive' | 'replacement' | 'blank';
   title: string;
   subtitle: string;
   docType: string;

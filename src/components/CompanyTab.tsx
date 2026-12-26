@@ -139,7 +139,21 @@ export function CompanyTab({ company, compact = false, onChange }: CompanyTabPro
                 type="tel"
                 value={company.phone}
                 onChange={(e) => updateField('phone', e.target.value)}
-                placeholder="Ex.: (61) 99999-0000"
+                onBlur={(e) => {
+                  const raw = e.target.value.replace(/\D/g, '');
+                  if (raw.length === 11) {
+                    updateField(
+                      'phone',
+                      `(${raw.slice(0, 2)}) ${raw.slice(2, 7)}-${raw.slice(7)}`
+                    );
+                  } else if (raw.length === 10) {
+                    updateField(
+                      'phone',
+                      `(${raw.slice(0, 2)}) ${raw.slice(2, 6)}-${raw.slice(6)}`
+                    );
+                  }
+                }}
+                placeholder="Ex.: (61) 99830-8655"
                 className={inputClass}
               />
             </div>
